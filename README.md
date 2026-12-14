@@ -18,6 +18,7 @@ iOStudy
 ├── CS/           # 자료구조, 알고리즘, 운영체제, 네트워크, 데이터베이스
 ├── AI/           # AI 개념 강의 정리
 └── Interview/    # 주제별 면접 질문과 답변
+    ├── SelfIntroduction.md
     ├── iOS.md
     ├── CS.md
     └── AI.md
