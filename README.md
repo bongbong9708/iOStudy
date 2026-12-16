@@ -21,8 +21,8 @@ iOStudy
 │   ├── Courses.md                 # 층별 강의 추천과 수강 순서
 │   └── CLAUDE_template.md         # Claude Code 작업 원칙 템플릿
 └── Interview/    # 주제별 면접 질문과 답변
-    ├── SelfIntroduction.md
-    ├── iOS.md
-    ├── CS.md
-    └── AI.md
+    ├── SelfIntroduction.md        # 자기소개, 지원 동기, 협업, 가치관 등 인성 질문
+    ├── iOS.md                     # Swift, 메모리, 생명주기, 아키텍처, 동시성 등
+    ├── CS.md                      # 객체지향, 디자인 패턴, 자료구조, OS, 네트워크, DB
+    └── AI.md                      # AI 활용, 하네스, 에이전트, LLM 기초, 앱에 AI 넣기
 ```
