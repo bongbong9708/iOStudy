@@ -17,9 +17,9 @@ iOStudy
 ├── iOS/          # Swift, UIKit, SwiftUI, 동시성, 네트워킹, 아키텍처
 ├── CS/           # 자료구조, 알고리즘, 운영체제, 네트워크, 데이터베이스
 ├── AI/           # AI 개념 강의 정리
-│   ├── AI_Engineering_Layers.md
-│   ├── Courses.md
-│   └── CLAUDE_template.md
+│   ├── AI_Engineering_Layers.md   # 프롬프트 → 그래프, AI 엔지니어링 5개 층 개념
+│   ├── Courses.md                 # 층별 강의 추천과 수강 순서
+│   └── CLAUDE_template.md         # Claude Code 작업 원칙 템플릿
 └── Interview/    # 주제별 면접 질문과 답변
     ├── SelfIntroduction.md
     ├── iOS.md
