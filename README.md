@@ -19,6 +19,8 @@ iOStudy
 ├── AI/           # AI 개념 강의 정리
 │   ├── AI_Engineering_Layers.md   # 프롬프트 → 그래프, AI 엔지니어링 5개 층 개념
 │   ├── Courses.md                 # 층별 강의 추천과 수강 순서
+│   ├── 01_Prompt_Engineering/     # ① Anthropic 프롬프트 튜토리얼 챕터별 정리
+│   │   └── Summary.md             # 10개 장 한눈에 보기: 요약, 체크리스트, 템플릿, 앱 적용
 │   └── CLAUDE_template.md         # Claude Code 작업 원칙 템플릿
 └── Interview/    # 주제별 면접 질문과 답변
     ├── SelfIntroduction.md        # 자기소개, 지원 동기, 협업, 가치관 등 인성 질문
