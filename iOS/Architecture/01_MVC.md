@@ -33,8 +33,8 @@ flowchart LR
         AM -. "Notification, KVO, 콜백" .-> AC
     end
 
-    style T fill:#F3F4F6,stroke:#9CA3AF
-    style A fill:#EFF6FF,stroke:#3B82F6
+    style T fill:#F3F4F6,stroke:#9CA3AF,color:#111827
+    style A fill:#EFF6FF,stroke:#3B82F6,color:#111827
 ```
 
 - 전통 MVC: View가 Model을 **직접 관찰**한다. 세 요소가 서로 얽힌다.

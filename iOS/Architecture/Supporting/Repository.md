@@ -14,8 +14,8 @@ flowchart LR
     RI --> Remote["RemoteDataSource<br/>(API)"]
     RI --> Local["LocalDataSource<br/>(SwiftData, CoreData, 파일)"]
 
-    style R fill:#ECFDF5,stroke:#10B981
-    style RI fill:#EFF6FF,stroke:#3B82F6
+    style R fill:#ECFDF5,stroke:#10B981,color:#111827
+    style RI fill:#EFF6FF,stroke:#3B82F6,color:#111827
 ```
 
 | 구성 | 하는 일 |

@@ -25,8 +25,8 @@ flowchart LR
     M -- Mutation --> R["reduce()<br/>상태 변경"]
     R -- State --> V
 
-    style M fill:#FFFBEB,stroke:#F59E0B
-    style R fill:#EFF6FF,stroke:#3B82F6
+    style M fill:#FFFBEB,stroke:#F59E0B,color:#111827
+    style R fill:#EFF6FF,stroke:#3B82F6,color:#111827
 ```
 
 - `mutate(action:)`: Action을 받아 **비동기 작업**(네트워크 등)을 하고 Mutation을 내보낸다. `Observable<Mutation>`을 돌려준다.

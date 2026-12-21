@@ -17,11 +17,11 @@ flowchart LR
     CLEAN -- "레이어 규칙이 안 지켜짐<br/>빌드가 느림" --> TUIST["6. Tuist 모듈화"]
     UDF --> TUIST
 
-    style MVC fill:#F3F4F6,stroke:#9CA3AF
-    style MVVM fill:#FFFBEB,stroke:#F59E0B
-    style CLEAN fill:#ECFDF5,stroke:#10B981
-    style UDF fill:#EFF6FF,stroke:#3B82F6
-    style TUIST fill:#F5F3FF,stroke:#8B5CF6
+    style MVC fill:#F3F4F6,stroke:#9CA3AF,color:#111827
+    style MVVM fill:#FFFBEB,stroke:#F59E0B,color:#111827
+    style CLEAN fill:#ECFDF5,stroke:#10B981,color:#111827
+    style UDF fill:#EFF6FF,stroke:#3B82F6,color:#111827
+    style TUIST fill:#F5F3FF,stroke:#8B5CF6,color:#111827
 ```
 
 <br>
@@ -66,6 +66,34 @@ flowchart LR
 
 <br>
 
+## 🧱 객체지향 관점에서 보면
+
+MVC → MVVM → Clean으로 가는 흐름은 **SOLID 원칙을 점점 더 지키는 과정**이다.
+
+| 원칙 | MVC에서 | MVVM / Clean에서 |
+|---|---|---|
+| **S** 단일 책임 | VC가 바뀌는 이유가 너무 많다 (디자인, 서버, 규칙, 흐름) | View는 그리기, ViewModel은 화면 로직, UseCase는 규칙, Repository는 데이터. **바뀌는 이유가 하나씩** |
+| **O** 개방-폐쇄 | 서버를 캐시로 바꾸면 VC를 고친다 | 새 Repository 구현만 추가한다. UIKit → SwiftUI로 바꿔도 ViewModel은 그대로 |
+| **L** 리스코프 치환 | 구체 타입을 직접 써서 바꿔 끼울 일이 없다 | `RunRepository` 자리에 진짜든 Mock이든 넣을 수 있다. **테스트가 이 원칙에 기댄다** |
+| **I** 인터페이스 분리 | MVP의 큰 View 프로토콜이 반대 사례 | `FetchRunsUseCase`, `SaveRunUseCase`처럼 필요한 것만 담은 작은 프로토콜 |
+| **D** 의존성 역전 | VC가 `RunService()`를 직접 만든다 | 프로토콜에 의존하고 구현은 밖에서 주입받는다. Repository 프로토콜이 Domain에 있는 이유 ([Clean](03_CleanArchitecture.md), [DI](Supporting/DI.md)) |
+
+SOLID 말고도 좋아지는 것:
+- **캡슐화**: `private(set) var state`로 View는 상태를 읽기만 한다. 상태를 바꾸는 길이 ViewModel 메서드뿐이라 잘못된 상태가 생길 경로가 줄어든다.
+- **낮은 결합도, 높은 응집도**: 관련된 것끼리 모이고, 서로는 프로토콜로만 안다.
+- **다형성**: 같은 프로토콜 뒤에서 Live, Mock, InMemory 구현을 상황에 따라 바꿔 쓴다.
+
+### 그다음은 오히려 객체지향에서 멀어진다
+
+[TCA](04_TCA.md), [ReactorKit](05_ReactorKit.md)은 상태를 **값 타입(struct)** 으로 두고, Reducer는 `(State, Action) → 새 State`인 **순수 함수**다. 고전적인 객체지향보다 **함수형** 쪽 아이디어다.
+
+Swift가 클래스 상속보다 **프로토콜과 값 타입** 중심(프로토콜 지향)이라, iOS 아키텍처도 이렇게 흘러간다.
+**객체지향 원칙(SOLID)으로 책임을 나누고, 상태는 값 타입과 단방향 흐름으로 안정적으로 관리한다.**
+
+> 💬 면접 답변: MVC에서 MVVM, Clean Architecture로 가는 흐름은 단일 책임 원칙에 맞게 VC의 책임을 나누고, 의존성 역전으로 구체 구현 대신 프로토콜에 의존하게 만드는 과정이라고 생각합니다. 덕분에 구현을 바꿔 끼울 수 있어서 테스트와 확장이 쉬워집니다.
+
+<br>
+
 ## 🧩 실무 조합
 
 실무에서는 하나만 고르지 않고 **층마다 하나씩 골라 조합**한다.
@@ -89,10 +117,10 @@ flowchart TB
     end
     DI["DI: 앱 시작 지점에서 전부 조립"] -.-> PROJ
 
-    style PRES fill:#FFFBEB,stroke:#F59E0B
-    style DOM fill:#ECFDF5,stroke:#10B981
-    style DATA fill:#EFF6FF,stroke:#3B82F6
-    style PROJ fill:#FAFAFA,stroke:#D1D5DB
+    style PRES fill:#FFFBEB,stroke:#F59E0B,color:#111827
+    style DOM fill:#ECFDF5,stroke:#10B981,color:#111827
+    style DATA fill:#EFF6FF,stroke:#3B82F6,color:#111827
+    style PROJ fill:#FAFAFA,stroke:#D1D5DB,color:#111827
 ```
 
 | 자주 보는 조합 | 특징 |

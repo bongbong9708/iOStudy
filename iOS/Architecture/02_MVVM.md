@@ -22,7 +22,7 @@ flowchart LR
     VM -- "데이터 요청" --> M["Model / Service"]
     M -- 결과 --> VM
 
-    style VM fill:#FFFBEB,stroke:#F59E0B
+    style VM fill:#FFFBEB,stroke:#F59E0B,color:#111827
 ```
 
 핵심 규칙은 **ViewModel은 View를 모른다**는 것이다.
@@ -39,7 +39,39 @@ flowchart LR
 | **RxSwift** `BehaviorRelay` | UIKit | 기존 프로젝트에 많다. 연산자가 풍부 |
 | **Observation** `@Observable` | SwiftUI (iOS 17+), UIKit (iOS 26+는 기본 지원) | 읽은 프로퍼티만 자동으로 추적. 구독 코드가 거의 없다 |
 
-### MVC에서 무엇이 바뀌었나
+### 왜 MVC에서 MVVM으로 넘어왔나
+
+> MVC에서 VC에 몰려 있던 "화면을 위한 상태와 로직"을, **UIKit을 모르는 곳(ViewModel)으로 꺼내서** 테스트하고 재사용하려고.
+
+**① MVC의 문제: VC가 너무 많은 걸 안다**
+
+iOS의 `UIViewController`는 `view`를 소유하고 생명주기도 직접 받는다. **View이면서 Controller**라서 이것들이 한 곳에 몰린다.
+
+```
+RunListViewController
+├── 화면 구성 (레이아웃)               ← View의 일
+├── 상태 보관 (runs 배열)              ← 화면 로직
+├── 언제 불러오고 실패하면 뭘 보여줄지     ← 화면 로직
+├── 페이스 "5'00\"" 같은 표시용 계산     ← 화면 로직
+├── 네트워크, JSON 파싱                ← Model/Service의 일
+└── 화면 전환                         ← 흐름의 일
+```
+
+| 문제 | 결과 |
+|---|---|
+| **Massive View Controller** | VC가 수천 줄이 되고, 어디를 고쳐야 할지 찾기 어렵다 |
+| **로직 테스트가 어렵다** | "실패하면 에러 메시지"를 확인하려면 VC를 띄우고 생명주기를 실행해야 한다 |
+| **재사용이 안 된다** | 같은 로직을 다른 화면이나 SwiftUI에서 쓰려면 복붙해야 한다 |
+
+MVC 안에서도 Service를 분리하고 포맷팅을 Model로 옮기면 VC를 꽤 줄일 수 있다([MVC 3장](01_MVC.md#3-massive-vc를-줄이는-방법-mvc-안에서)).
+그래도 **상태와 "언제 무엇을 보여줄지" 결정하는 로직은 VC에 남는다.** 이게 MVC로는 풀리지 않는 부분이다.
+
+**② MVVM의 해결: 화면 로직을 UIKit 밖으로**
+
+```
+MVC:   View ⇄ [ViewController: 그리기 + 상태 + 화면 로직] ⇄ Model
+MVVM:  View ⇄ [ViewController: 그리기만] ⇠ 바인딩 ⇠ [ViewModel: 상태 + 화면 로직] ⇄ Model
+```
 
 | MVC에서 VC가 하던 일 | MVVM에서 |
 |---|---|
@@ -47,6 +79,34 @@ flowchart LR
 | 언제 불러오고, 실패하면 뭘 보여줄지 결정 | ViewModel의 `load()` |
 | 페이스 같은 표시용 계산 | ViewModel이 만드는 `RunCellModel` (Model은 깨끗하게 유지) |
 | 테이블 그리기, 알림 띄우기 | **그대로 VC** |
+
+**③ 사이에 있던 MVP**
+
+MVC와 MVVM 사이에는 **MVP(Model-View-Presenter)** 도 있었다.
+
+| | MVP | MVVM |
+|---|---|---|
+| View와 연결 | Presenter가 View를 **프로토콜로 참조** | ViewModel은 View를 **모른다** |
+| 화면 갱신 방법 | Presenter가 **직접 명령**: `view.showRuns(items)` | ViewModel은 **상태만 바꾸고**, View가 바인딩으로 따라감 |
+| 테스트 | Mock View를 만들어 어떤 메서드가 불렸는지 확인 | 상태 값만 비교 |
+| 단점 | View 프로토콜과 메서드가 화면마다 많아진다 | 바인딩 도구가 필요하다 |
+
+MVP도 테스트 문제는 풀었지만, MVVM은 "명령" 대신 **"상태 + 바인딩"** 으로 바꿔서 View 프로토콜을 없앴다.
+
+**④ 왜 그 시기에 퍼졌나: 바인딩 도구의 등장**
+
+MVVM의 핵심은 **바인딩**(상태가 바뀌면 View가 자동으로 따라 바뀜)이다. UIKit에는 바인딩이 없어서, 도구가 생기면서 MVVM도 함께 퍼졌다.
+
+| 시기 | 일어난 일 |
+|---|---|
+| 2005 | Microsoft(WPF)에서 MVVM이 처음 나옴. 데이터 바인딩이 프레임워크에 내장돼 있었다 |
+| 2014~2016 | iOS에서 ReactiveCocoa, **RxSwift**가 퍼지며 UIKit에서도 바인딩이 쉬워짐 → MVVM 유행 |
+| 2019 | Apple이 **Combine**과 **SwiftUI** 발표 → 라이브러리 없이도 바인딩 가능 |
+| 2023 | **`@Observable`** (iOS 17) → 구독 코드 없이 읽기만 하면 자동 추적 |
+
+MVC 시절에도 ViewModel을 만들 수는 있었지만 연결 코드가 너무 많았다. **Rx가 그 비용을 낮춰 주면서** MVVM이 실용적인 선택이 됐다.
+
+MVVM도 모든 걸 풀지는 못했다. 남은 문제는 [5장](#5-그래도-남는-문제)에서 다룬다.
 
 <br>
 
@@ -455,8 +515,10 @@ SwiftUI의 View는 이미 상태를 가지고(`@State`), 그 상태로 다시 �
 
 ## 8. 면접 포인트
 
-- **MVC 대신 MVVM을 쓰는 이유는?**
-  → 화면 상태와 로직을 UIKit에 의존하지 않는 ViewModel로 분리해서, 테스트가 쉬워지고 VC가 그리기에만 집중할 수 있기 때문입니다.
+- **MVC에서 MVVM으로 발전한 이유는?**
+  → MVC에서는 UIViewController가 View 생명주기와 Controller 역할을 함께 맡아서, 상태와 화면 로직, 네트워크까지 몰리는 Massive View Controller 문제가 생겼습니다. 이 로직은 UIKit에 묶여 있어서 테스트하거나 재사용하기도 어려웠습니다. MVVM은 화면 상태와 로직을 UIKit을 모르는 ViewModel로 꺼내고, View는 바인딩으로 상태를 받아 그리기만 하게 해서 이 문제를 풀었습니다. iOS에서는 RxSwift, Combine, SwiftUI처럼 바인딩 도구가 생기면서 MVVM이 실용적인 선택이 됐습니다.
+- **MVP와 MVVM의 차이는?**
+  → MVP는 Presenter가 View를 프로토콜로 참조해서 직접 명령하고, MVVM은 ViewModel이 View를 모르고 상태만 바꾸면 View가 바인딩으로 따라갑니다. 그래서 MVVM은 View 프로토콜이 필요 없습니다.
 - **ViewModel에 UIKit을 import하면 안 되는 이유는?**
   → ViewModel이 UIKit을 알면 UIKit 없이 단위 테스트를 할 수 없고, SwiftUI 같은 다른 View에 재사용하기도 어렵습니다. UIKit 객체는 화면 생명주기와 레이아웃 타이밍에 따라 동작해서, 테스트에 준비 코드가 많이 붙고 비동기 갱신을 시간으로 기다려야 하면 결과가 들쭉날쭉해집니다. 그래서 ViewModel은 화면에 보일 상태를 값으로만 갖고, 그리는 건 View에 맡깁니다.
 - **UIKit 테스트가 불안정한 건 메인 스레드 때문인가요?**

@@ -17,10 +17,10 @@ flowchart LR
     I --> U["Use Cases<br/>(앱의 비즈니스 규칙)"]
     U --> E["Entities<br/>(핵심 규칙과 데이터)"]
 
-    style E fill:#ECFDF5,stroke:#10B981
-    style U fill:#EFF6FF,stroke:#3B82F6
-    style I fill:#FFFBEB,stroke:#F59E0B
-    style F fill:#F3F4F6,stroke:#9CA3AF
+    style E fill:#ECFDF5,stroke:#10B981,color:#111827
+    style U fill:#EFF6FF,stroke:#3B82F6,color:#111827
+    style I fill:#FFFBEB,stroke:#F59E0B,color:#111827
+    style F fill:#F3F4F6,stroke:#9CA3AF,color:#111827
 ```
 
 **의존성 규칙(Dependency Rule): 소스 코드 의존성은 항상 안쪽으로만 향한다.**
@@ -31,32 +31,40 @@ flowchart LR
 
 실무에서는 동심원을 보통 3개 레이어로 단순화한다.
 
+| 레이어 | 한 마디로 | 동심원에서 |
+|---|---|---|
+| **Presentation** (표현 레이어) | **화면**. 사용자에게 보여주고 입력을 받는다 | Interface Adapters + Frameworks (UI 쪽) |
+| **Domain** (도메인 레이어) | **앱의 규칙**. 이 앱이 무엇을 하는지 | Entities + Use Cases |
+| **Data** (데이터 레이어) | **데이터를 가져오고 저장**한다. 서버, DB, 캐시 | Interface Adapters + Frameworks (데이터 쪽) |
+
 ```mermaid
 flowchart TB
-    subgraph P["Presentation"]
+    subgraph P["🖥️ Presentation 레이어: 화면"]
         V[View] --> VM[ViewModel]
     end
-    subgraph D["Domain (가장 안쪽, 순수 Swift)"]
+    subgraph D["🧠 Domain 레이어: 앱의 규칙 (가장 안쪽, 순수 Swift)"]
         UC[UseCase] --> RP["Repository «protocol»"]
         UC --> EN[Entity]
     end
-    subgraph DA["Data"]
+    subgraph DA["💾 Data 레이어: 데이터 가져오기·저장"]
         RI[Repository 구현] --> API[API / DB]
         RI --> DTO[DTO]
     end
-    VM --> UC
-    RI -. "구현 (DIP)" .-> RP
+    VM -- 의존 --> UC
+    RP -. "Data가 구현하고 Domain에 의존 (DIP)" .- RI
 
-    style D fill:#ECFDF5,stroke:#10B981
-    style P fill:#FFFBEB,stroke:#F59E0B
-    style DA fill:#EFF6FF,stroke:#3B82F6
+    style D fill:#ECFDF5,stroke:#10B981,color:#111827
+    style P fill:#FFFBEB,stroke:#F59E0B,color:#111827
+    style DA fill:#EFF6FF,stroke:#3B82F6,color:#111827
 ```
 
-| 레이어 | 들어가는 것 | 아는 것 |
-|---|---|---|
-| **Domain** | Entity, UseCase, Repository **프로토콜** | 아무것도 모른다 (Foundation 정도만) |
-| **Data** | Repository **구현**, DTO, API 클라이언트, DB | Domain |
-| **Presentation** | View, ViewModel | Domain |
+**Presentation → Domain ← Data**: 두 레이어가 모두 **Domain을 향해** 의존한다. Domain은 아무도 모른다.
+
+| 레이어 | 들어가는 것 | 아는 것 | 러닝 앱 예시 |
+|---|---|---|---|
+| **Presentation** | View, ViewModel | Domain | `RunListView`, `RunListViewModel` |
+| **Domain** | Entity, UseCase, Repository **프로토콜** | 아무것도 모른다 (Foundation 정도만) | `Run`, `SaveRunUseCase` ("100m 미만은 저장 안 함"), `RunRepository` |
+| **Data** | Repository **구현**, DTO, API 클라이언트, DB | Domain | `DefaultRunRepository`, `RunDTO` |
 
 ### 핵심 포인트: 의존성 역전 (DIP)
 

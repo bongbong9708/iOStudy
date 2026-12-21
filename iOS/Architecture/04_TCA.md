@@ -37,7 +37,7 @@ flowchart LR
     E -- "결과 Action" --> S
     S -. "State 관찰" .-> V
 
-    style R fill:#EFF6FF,stroke:#3B82F6
+    style R fill:#EFF6FF,stroke:#3B82F6,color:#111827
 ```
 
 데이터는 **한 방향으로만** 돈다. View는 상태를 직접 바꿀 수 없고, Action을 보낼 뿐이다.

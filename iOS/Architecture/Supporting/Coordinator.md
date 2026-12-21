@@ -37,8 +37,8 @@ flowchart TB
     RC -- "만들고 push" --> D[RunDetailVC]
     L -. "onRunSelected" .-> RC
 
-    style AC fill:#F5F3FF,stroke:#8B5CF6
-    style RC fill:#F5F3FF,stroke:#8B5CF6
+    style AC fill:#F5F3FF,stroke:#8B5CF6,color:#111827
+    style RC fill:#F5F3FF,stroke:#8B5CF6,color:#111827
 ```
 
 ### 코드

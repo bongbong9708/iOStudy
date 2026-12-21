@@ -205,9 +205,9 @@ flowchart TB
     Data --> Core
     Domain --> Core
 
-    style App fill:#F5F3FF,stroke:#8B5CF6
-    style Domain fill:#ECFDF5,stroke:#10B981
-    style Data fill:#EFF6FF,stroke:#3B82F6
+    style App fill:#F5F3FF,stroke:#8B5CF6,color:#111827
+    style Domain fill:#ECFDF5,stroke:#10B981,color:#111827
+    style Data fill:#EFF6FF,stroke:#3B82F6,color:#111827
 ```
 
 | 레이어 | 예시 | 규칙 |
