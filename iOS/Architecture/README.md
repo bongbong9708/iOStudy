@@ -94,6 +94,123 @@ Swift가 클래스 상속보다 **프로토콜과 값 타입** 중심(프로토�
 
 <br>
 
+## 🔁 양방향 vs 단방향 설계
+
+**핵심 질문: 상태를 바꿀 수 있는 길이 몇 개인가?**
+
+| | 양방향 (Bidirectional) | 단방향 (Unidirectional) |
+|---|---|---|
+| 상태를 바꾸는 곳 | View, 여러 메서드, 콜백 등 **여러 곳** | **한 곳** (Reducer, `reduce`) |
+| View가 상태를 직접 바꾸나 | ✅ 바꿀 수 있다 (양방향 바인딩) | ❌ Action을 보낼 뿐이다 |
+| 흐름 | View ⇄ State | View → Action → 상태 변경 → State → View |
+
+```mermaid
+flowchart LR
+    subgraph BI["양방향"]
+        direction LR
+        V1[View] <--> S1[State]
+        M1["메서드 A"] --> S1
+        M2["메서드 B"] --> S1
+        C1["콜백"] --> S1
+    end
+    subgraph UNI["단방향"]
+        direction LR
+        V2[View] -- Action --> R[Reducer]
+        R -- 새 State --> ST[State]
+        ST -- 그리기 --> V2
+    end
+
+    style BI fill:#FFFBEB,stroke:#F59E0B,color:#111827
+    style UNI fill:#EFF6FF,stroke:#3B82F6,color:#111827
+```
+
+### 러닝 앱 예시: "목표 거리 입력" 화면
+
+**양방향 (MVVM + 바인딩)**
+
+```swift
+@Observable
+final class GoalViewModel {
+    var goalKm = ""                         // View가 직접 바꾼다
+    var isSaving = false
+
+    var isValid: Bool { (Double(goalKm) ?? 0) > 0 }
+
+    func save() async { isSaving = true; /* 저장 */ isSaving = false }
+    func reset() { goalKm = ""; isSaving = false }
+}
+
+TextField("목표 거리", text: $viewModel.goalKm)   // 입력하면 상태가 바로 바뀐다
+```
+
+- 👍 짧고 직관적이다. 입력창은 이게 제일 편하다.
+- 👎 `isSaving`을 `save()`, `reset()`, 에러 처리 등 **여러 곳**에서 바꾼다. 화면이 커지면 "스피너가 왜 안 멈추지?"의 원인을 찾으려고 전부 뒤져야 한다.
+
+**단방향 (TCA)**
+
+```swift
+enum Action {
+    case goalChanged(String)
+    case saveTapped
+    case saveFinished
+    case resetTapped
+}
+
+Reduce { state, action in
+    switch action {
+    case let .goalChanged(text): state.goalKm = text;     return .none
+    case .saveTapped:            state.isSaving = true;   return .run { _ in /* 저장 */ }
+    case .saveFinished:          state.isSaving = false;  return .none
+    case .resetTapped:           state = State();         return .none
+    }
+}
+```
+
+- 👍 `isSaving`이 바뀌는 곳은 **이 `switch` 안뿐**이다. 어떤 Action 때문인지 기록도 남길 수 있다 (`_printChanges()`).
+- 👍 같은 Action 순서면 항상 같은 결과 → **재현과 테스트가 쉽다.**
+- 👎 입력창 한 글자마다 Action을 보내야 한다. 그래서 TCA는 `BindingReducer`, `$store.goalKm` 같은 **바인딩 지원**을 따로 준다.
+
+### 장단점
+
+| | 양방향 | 단방향 |
+|---|---|---|
+| 코드량 | **적다** | 많다 (Action, Reducer) |
+| 간단한 화면, 입력 폼 | **편하다** | 번거롭다 |
+| 상태 추적, 디버깅 | 바꾸는 곳이 흩어져서 어렵다 | **한 곳만 보면 된다** |
+| 테스트, 버그 재현 | 순서에 따라 결과가 달라질 수 있다 | **같은 Action 순서면 같은 결과** |
+| 여러 화면이 상태 공유 | 누가 바꿨는지 꼬이기 쉽다 | 상태 트리 하나라 일관성이 좋다 |
+| 러닝 커브 | 낮다 | 높다 |
+
+### 아키텍처별 위치
+
+| 아키텍처 | 방향 | 설명 |
+|---|---|---|
+| MVC | 양방향 | VC 여기저기서 상태가 바뀐다 |
+| MVP | 양방향 | Presenter가 View에 명령하고, View가 Presenter를 부른다 |
+| **MVVM** | **둘 다 가능** | 양방향 바인딩을 쓰면 양방향. `private(set)` + 메서드만 열면 **단방향에 가까워진다** |
+| MVVM Input/Output | 단방향 지향 | 입력 스트림 → `transform` → 출력 스트림 |
+| ReactorKit | 단방향 | Action → `mutate` → `reduce` → State |
+| TCA, Redux, MVI | 단방향 | Action → Reducer → State |
+
+💡 [MVVM](02_MVVM.md) 예제는 사실 **단방향에 가까운 MVVM**이다. `state`는 `private(set)`이라 View가 못 바꾸고, View는 `load()`, `didSelectRow()` 같은 메서드(= Action 역할)만 부른다. 다만 상태를 바꾸는 메서드가 여러 개라 TCA처럼 "한 곳"까지는 아니다.
+
+### SwiftUI는 어느 쪽?
+
+기본 철학은 **단방향**이다: `State → body → 화면`.
+다만 `$binding`은 **편의를 위한 양방향 통로**다. `TextField(text: $name)`은 자식 View가 부모의 상태를 직접 바꾼다.
+→ 단방향을 기본으로 하되, 입력처럼 양방향이 편한 곳에는 Binding을 열어 둔 구조다.
+
+### 실무에서는 섞는다
+
+- **복잡한 상태** (로딩, 에러, 화면 전환, 여러 화면이 공유하는 데이터): 단방향
+- **화면 안의 간단한 입력** (텍스트필드, 토글, 슬라이더): 양방향 바인딩
+
+TCA의 `BindingReducer`가 이 타협이다. 입력은 바인딩으로 편하게 받되, **바뀐 사실은 Action으로 기록**돼서 단방향의 장점을 지킨다.
+
+> 💬 면접 답변: 양방향은 View와 여러 메서드가 상태를 직접 바꿀 수 있어서 코드가 간단하지만, 화면이 복잡해지면 누가 상태를 바꿨는지 추적하기 어렵습니다. 단방향은 상태를 바꾸는 곳을 Reducer 한 곳으로 모으고 View는 Action만 보내서, 흐름을 예측하기 쉽고 같은 Action 순서면 같은 결과가 나와 테스트와 버그 재현이 쉽습니다. 대신 코드가 많아서, 실무에서는 복잡한 상태는 단방향으로 관리하고 간단한 입력은 바인딩을 쓰는 식으로 섞어서 씁니다.
+
+<br>
+
 ## 🧩 실무 조합
 
 실무에서는 하나만 고르지 않고 **층마다 하나씩 골라 조합**한다.
