@@ -26,7 +26,7 @@ flowchart LR
 ```
 
 핵심 규칙은 **ViewModel은 View를 모른다**는 것이다.
-- ViewModel에 `import UIKit`이 없다 → UIKit 없이 **단위 테스트**할 수 있다.
+- ViewModel에 `import UIKit`이 없다 → UIKit 없이 **단위 테스트**할 수 있다. (이유는 [3장](#3-viewmodel이-uikit을-몰라야-하는-이유))
 - ViewModel은 "이 화면엔 이런 값이 보여야 해"라고 **상태만 바꾸고**, 그리는 건 View가 알아서 한다.
 - 이걸 연결하는 장치가 **바인딩(Binding)** 이다.
 
@@ -270,7 +270,120 @@ struct RunListView: View {
 
 <br>
 
-## 3. Input / Output 패턴
+## 3. ViewModel이 UIKit을 몰라야 하는 이유
+
+> ViewModel은 화면에 **무엇이** 보여야 하는지를 **값으로만** 갖고, 그 값을 **어떻게** 그릴지는 View가 맡는다.
+
+### 이유 5가지
+
+| # | 이유 | 설명 |
+|:---:|---|---|
+| 1 | **테스트** (가장 중요) | UIKit을 알면 UIKit 객체를 만들고 화면을 그려야 테스트할 수 있다. MVC로 돌아간 것과 같다 |
+| 2 | **재사용** | UIKit을 모르면 SwiftUI, 위젯, watchOS에서도 같은 ViewModel을 쓸 수 있다 |
+| 3 | **책임 분리** | 디자인(색, 폰트, 알림 모양)이 바뀌어도 ViewModel은 고치지 않는다 |
+| 4 | **메모리** | ViewModel이 View를 참조하면 순환 참조가 생기기 쉽다. View → ViewModel 한 방향으로만 연결한다 |
+| 5 | **모듈화** | UIKit 없는 모듈로 나누면 `import UIKit`을 하는 순간 빌드가 실패한다. 규칙을 컴파일러가 지킨다 ([Tuist](06_Tuist.md)) |
+
+```swift
+// ❌ ViewModel이 UIKit을 안다
+final class RunListViewModel {
+    weak var tableView: UITableView?
+
+    func load() async {
+        runs = try await service.fetchRuns()
+        tableView?.reloadData()          // 화면을 직접 건드림
+    }
+}
+
+// ✅ 상태만 바꾼다
+func load() async {
+    state = .loaded(try await service.fetchRuns().map(RunCellModel.init))
+}
+```
+
+### UIKit이 섞이면 테스트가 왜 어려운가
+
+| 원인 | 무슨 일이 생기나 | 결과 |
+|---|---|---|
+| 메인 스레드 제약 | `@MainActor`가 필수. 병렬 실행에 제약이 생길 수 있다 (아래 참고) | 번거롭지만 **불안정의 주범은 아니다** |
+| 화면 생명주기 | 직접 실행할 수는 있지만 실제와 다른 흉내이고, 준비 코드가 많다 (아래 참고) | 준비를 빠뜨리면 실패한다 |
+| **비동기·애니메이션 타이밍** | 끝나기를 **시간으로 기다린다** (`asyncAfter(0.5)`) | 내 맥에선 통과, CI에선 실패 → **flaky 테스트** |
+| 전역 상태 | `UIApplication.shared`, window를 테스트끼리 공유한다 | 실행 순서에 따라 결과가 달라진다 |
+
+👉 **불안정해지는 주범은 메인 스레드가 아니라 타이밍과 전역 상태**다.
+
+#### 메인 액터와 병렬 실행
+
+| | `@MainActor` 테스트 병렬 실행 |
+|---|---|
+| **XCTest** (Execute in parallel) | ✅ 테스트 **프로세스를 여러 개** 띄우고, 프로세스마다 메인 스레드가 따로 있어서 동시에 돌아간다 |
+| **Swift Testing** (한 프로세스 안에서 동시 실행) | ❌ 메인 액터는 프로세스에 하나뿐이라 `@MainActor` 테스트끼리는 **차례로** 실행된다. `await` 지점에서 섞일 수 있어서 전역 상태를 함께 건드리면 꼬일 수 있다 |
+
+이건 UIKit 때문이라기보다 `@MainActor` 때문이다. UIKit을 모르는 ViewModel도 `@MainActor`를 붙이는 경우가 많다.
+
+#### 생명주기는 테스트에서 직접 실행할 수 있다
+
+```swift
+let vc = RunListViewController(viewModel: viewModel)
+
+vc.loadViewIfNeeded()                                   // viewDidLoad
+vc.beginAppearanceTransition(true, animated: false)     // viewWillAppear
+vc.endAppearanceTransition()                            // viewDidAppear
+vc.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+vc.view.layoutIfNeeded()                                // 레이아웃 (셀 생성)
+```
+
+⚠️ `vc.viewWillAppear(true)`처럼 직접 부르지 않는다. 자식 VC로 전달되지 않는 등 실제 흐름과 달라진다.
+
+그래도 남는 문제가 있다.
+
+| | 제어 가능? | 남는 문제 |
+|---|:---:|---|
+| viewDidLoad, viewWillAppear | ✅ | window에 안 붙어 있어서 safe area, trait(다크 모드, 글자 크기)이 실제와 다르다 |
+| 레이아웃, 셀 생성 | ✅ | 준비 코드가 테스트마다 붙고 순서에 민감하다. `reloadData()`는 즉시 그리는 게 아니라 **예약**이다 |
+| **생명주기 안에서 시작된 비동기 작업** | ❌ | `viewDidLoad`의 `Task { }`가 언제 끝나는지 모른다 → 시간으로 기다림 → flaky |
+| 애니메이션, 화면 전환 완료 | 🤔 | `animated: false`로 피할 수는 있지만 실제 동작과 다르다 |
+
+```swift
+override func viewDidLoad() {
+    super.viewDidLoad()
+    Task { await viewModel.load() }     // 테스트는 이 Task를 잡을 방법이 없다
+}
+
+// 테스트
+vc.loadViewIfNeeded()                   // viewDidLoad는 끝났지만 Task는 아직 실행 중
+XCTAssertEqual(...)                     // ❌ 너무 이르다
+```
+
+### 그래서 이렇게 나눈다
+
+```swift
+// 로직: ViewModel을 await로 확실하게
+await sut.load()                                  // 함수가 끝난 순간 = 작업이 끝난 순간
+XCTAssertEqual(sut.state, .loaded([cellModel]))   // window도, 레이아웃도, 대기 시간도 없음
+
+// VC 테스트를 한다면: 비동기 없이 상태를 직접 넣는다
+// (위 예제의 render는 private이라, 테스트하려면 internal로 열어야 한다)
+vc.render(.loaded([cellModel]))
+vc.view.layoutIfNeeded()
+XCTAssertEqual(vc.tableView.numberOfRows(inSection: 0), 1)
+```
+
+화면이 실제로 제대로 그려지는지는 **UI 테스트(XCUITest)나 스냅샷 테스트**로 따로 확인한다.
+
+### 헷갈리는 경계선
+
+| 상황 | 판단 | 대안 |
+|---|:---:|---|
+| `@MainActor` 붙이기 | ✅ | UI 스레드에서 돈다는 뜻일 뿐, UIKit을 아는 게 아니다 |
+| `UIImage`를 상태로 갖기 | 🤔 | `Data`나 URL로 두고 이미지 변환은 View가 한다 |
+| `UIColor` 정하기 | ❌ | `enum PaceLevel`처럼 의미만 두고 색은 View가 정한다 |
+| VC를 만들어서 push | ❌ | 클로저로 알리고 [Coordinator](Supporting/Coordinator.md)가 처리한다 |
+| `UIApplication.shared.open(url)` | ❌ | 프로토콜로 감싸서 주입받는다 |
+
+<br>
+
+## 4. Input / Output 패턴
 
 ViewModel이 커지면 "무엇을 받고 무엇을 내보내는지"가 흐려진다. 그래서 RxSwift/Combine 프로젝트에서는 입력과 출력을 **타입으로 고정**하는 방식을 자주 쓴다.
 
@@ -300,7 +413,7 @@ final class RunListViewModel {
 
 <br>
 
-## 4. 그래도 남는 문제
+## 5. 그래도 남는 문제
 
 | 문제 | 예시 | 다음 단계 |
 |---|---|---|
@@ -312,7 +425,7 @@ final class RunListViewModel {
 
 <br>
 
-## 5. 장단점
+## 6. 장단점
 
 | 👍 장점 | 👎 단점 |
 |---|---|
@@ -325,7 +438,7 @@ final class RunListViewModel {
 
 <br>
 
-## 6. SwiftUI에서는? (MVVM vs MV 논쟁)
+## 7. SwiftUI에서는? (MVVM vs MV 논쟁)
 
 SwiftUI의 View는 이미 상태를 가지고(`@State`), 그 상태로 다시 그려진다. 그래서 "View가 곧 ViewModel 역할도 하는데, ViewModel을 또 만들 필요가 있나?"라는 의견이 나온다.
 
@@ -340,12 +453,16 @@ SwiftUI의 View는 이미 상태를 가지고(`@State`), 그 상태로 다시 �
 
 <br>
 
-## 7. 면접 포인트
+## 8. 면접 포인트
 
 - **MVC 대신 MVVM을 쓰는 이유는?**
   → 화면 상태와 로직을 UIKit에 의존하지 않는 ViewModel로 분리해서, 테스트가 쉬워지고 VC가 그리기에만 집중할 수 있기 때문입니다.
 - **ViewModel에 UIKit을 import하면 안 되는 이유는?**
-  → ViewModel이 View를 알게 되면 UIKit 없이 테스트할 수 없고, 같은 ViewModel을 SwiftUI 등 다른 View에 재사용하기도 어려워지기 때문입니다.
+  → ViewModel이 UIKit을 알면 UIKit 없이 단위 테스트를 할 수 없고, SwiftUI 같은 다른 View에 재사용하기도 어렵습니다. UIKit 객체는 화면 생명주기와 레이아웃 타이밍에 따라 동작해서, 테스트에 준비 코드가 많이 붙고 비동기 갱신을 시간으로 기다려야 하면 결과가 들쭉날쭉해집니다. 그래서 ViewModel은 화면에 보일 상태를 값으로만 갖고, 그리는 건 View에 맡깁니다.
+- **UIKit 테스트가 불안정한 건 메인 스레드 때문인가요?**
+  → 주범은 아닙니다. XCTest는 프로세스를 나눠 병렬로 돌리기 때문에 메인 스레드 제약은 번거로운 정도입니다. 불안정해지는 건 비동기 갱신이나 애니메이션을 시간으로 기다리는 경우와, 테스트끼리 window 같은 전역 상태를 공유하는 경우입니다.
+- **생명주기는 테스트에서 직접 실행하면 되지 않나요?**
+  → `loadViewIfNeeded`, `beginAppearanceTransition`으로 실행할 수는 있습니다. 하지만 window 밖이라 실제 환경과 다르고, 생명주기 안에서 시작된 비동기 작업은 끝나는 시점을 알 수 없어서 로직은 ViewModel에서 `await`로 테스트하는 게 확실합니다.
 - **바인딩은 어떻게 하셨나요?**
   → UIKit에서는 Combine의 `@Published`를 `sink`로 구독했고, SwiftUI에서는 `@Observable`을 써서 별도 구독 코드 없이 연결했습니다. (실제 경험에 맞춰 답하기)
 - **ViewModel이 비대해지면 어떻게 하나요?**
