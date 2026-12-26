@@ -14,8 +14,9 @@ AI가 코드를 대신 써 주는 시대, 개발자의 자리는 점점 좁아�
 
 ```
 iOStudy
-├── iOS/          # Swift, UIKit, SwiftUI, 동시성, 네트워킹, 아키텍처
-│   └── Architecture/              # MVC → MVVM → Clean → TCA·ReactorKit → Tuist + Coordinator·DI·Repository (README에 진행 현황)
+├── iOS/          # Swift, UIKit, SwiftUI, 동시성, 네트워킹, 아키텍처, 생명주기
+│   ├── Architecture/              # MVC → MVVM → Clean → TCA·ReactorKit → Tuist + Coordinator·DI·Repository (README에 진행 현황)
+│   └── Lifecycle/                 # 앱·Scene → ViewController → SwiftUI → 뷰 레이아웃 생명주기 (README에 헷갈리는 것 모음)
 ├── CS/           # 자료구조, 알고리즘, 운영체제, 네트워크, 데이터베이스
 ├── AI/           # AI 개념 강의 정리
 │   ├── AI_Engineering_Layers.md   # 프롬프트 → 그래프, AI 엔지니어링 5개 층 개념
