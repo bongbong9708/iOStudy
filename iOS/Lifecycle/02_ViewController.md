@@ -31,12 +31,12 @@ flowchart TD
 |---|---|---|
 | `loadView` | 1번 | 코드로 만든 커스텀 뷰를 `view`에 넣기. **`super`를 부르지 않는다** |
 | `viewDidLoad` | 1번 | 서브뷰 추가, 제약 조건, 바인딩, 첫 데이터 요청 |
-| `viewWillAppear` | 나타날 때마다 | 내비게이션 바 설정, 전환과 함께하는 애니메이션, 알림 구독 |
+| `viewWillAppear` | 나타날 때마다 | 내비게이션 바 설정, 전환과 함께하는 애니메이션 |
 | `viewIsAppearing` | 나타날 때마다 | **화면 갱신, 크기가 필요한 작업**(스크롤 위치 등) |
 | `viewDidLayoutSubviews` | 여러 번 | 뷰 크기에 맞춰 레이어 `frame` 조정 |
 | `viewDidAppear` | 나타날 때마다 | 화면 조회 로그, 무거운 애니메이션 시작, 키보드 올리기 |
 | `viewWillDisappear` | 사라질 때마다 | 편집 종료, 키보드 내리기 |
-| `viewDidDisappear` | 사라질 때마다 | 타이머·센서 정지, 알림 구독 해제 |
+| `viewDidDisappear` | 사라질 때마다 | 타이머·센서 정지, 보일 때만 필요한 구독 해제 |
 | `deinit` | 1번 | 남은 자원 정리 |
 
 `loadView`는 `init` 때가 아니라 **`view`에 처음 접근할 때** 불린다. 그래서 `init`에서 `view`를 건드리면 `viewDidLoad`가 너무 일찍 불린다.
@@ -59,7 +59,7 @@ flowchart TD
 
 ## 2. 호출 순서
 
-> 모두 시뮬레이터에서 확인한 순서다. (List = 러닝 목록, Detail = 러닝 상세)
+> 모두 iOS 27.3 시뮬레이터에서 확인한 순서다. 문서에 없는 세부 순서는 버전에 따라 달라질 수 있다. (List = 러닝 목록, Detail = 러닝 상세)
 
 ### push / pop
 
@@ -100,6 +100,9 @@ push해도 List는 **해제되지 않는다.** 내비게이션 스택이 잡고 
 Detail의 `viewWillDisappear`는 불렸지만 **`viewDidDisappear`는 불리지 않았다.** 실제로 사라지지 않았기 때문이다.
 → `will`은 "그럴 예정", `did`는 "그렇게 됐다". **되돌리기 어려운 일은 `did`에서** 한다.
 
+⚠️ 반대로 Detail의 `viewWillAppear`는 `viewDidDisappear` 없이 **한 번 더** 불렸다. **나타남과 사라짐은 항상 짝이 맞지 않는다.**
+`viewWillAppear`에서 알림을 구독하고 `viewDidDisappear`에서 해제하면, 취소할 때마다 구독이 하나씩 쌓일 수 있다. → 사례 ③
+
 <br>
 
 ## 3. 예시 코드
@@ -137,14 +140,16 @@ private func didTapAdd() {
 
 저장했을 때만 갱신되고, 표시 방식을 바꿔도 동작이 그대로다.
 
-### 사례 ② 뒤로 가기를 취소했는데 러닝 측정이 멈췄다
+### 사례 ② 뒤로 가기를 취소했는데 경로 재생이 멈췄다
+
+러닝 상세 화면에서 지도 위에 달린 경로를 애니메이션으로 재생한다.
 
 **❌ Before**
 
 ```swift
 override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
-    tracker.stop()                      // 살짝 밀었다 놓기만 해도 멈춘다
+    routePlayer.stop()                  // 살짝 밀었다 놓기만 해도 멈춘다
 }
 ```
 
@@ -154,7 +159,7 @@ override func viewWillDisappear(_ animated: Bool) {
 override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     if isMovingFromParent {             // pop으로 완전히 나갔을 때만
-        tracker.stop()
+        routePlayer.stop()
     }
 }
 ```
@@ -162,7 +167,40 @@ override func viewDidDisappear(_ animated: Bool) {
 `isMovingFromParent`는 pop, `isBeingDismissed`는 dismiss를 뜻한다. 다른 화면을 push해서 가려진 경우와 구분할 수 있다.
 내비게이션 컨트롤러를 통째로 dismiss하는 경우는 안쪽 화면이 아니라 `navigationController?.isBeingDismissed`로 확인한다.
 
-### 사례 ③ 그라데이션이 화면에 안 나온다
+⚠️ 화면과 함께 끝나야 하는 것만 이렇게 멈춘다. **러닝 측정은 화면이 아니라 앱의 상태**라서 화면을 나가도 계속돼야 한다. → [앱 생명주기](01_App_Scene.md)
+
+### 사례 ③ 알림이 두 번씩 온다
+
+**❌ Before**
+
+```swift
+override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    NotificationCenter.default.addObserver(self, selector: #selector(refresh),
+                                           name: .runDidSave, object: nil)     // 불릴 때마다 추가된다
+}
+```
+
+**✅ After: 여러 번 불려도 하나만 남게 한다**
+
+```swift
+private var runDidSave: AnyCancellable?
+
+override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    runDidSave = NotificationCenter.default.publisher(for: .runDidSave)
+        .sink { [weak self] _ in self?.refresh() }      // 새로 넣으면 이전 구독은 해제된다
+}
+
+override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    runDidSave = nil
+}
+```
+
+화면이 안 보일 때도 받아야 하면 `viewDidLoad`에서 **한 번만** 구독하는 게 가장 단순하다.
+
+### 사례 ④ 그라데이션이 화면에 안 나온다
 
 ```swift
 private let gradientLayer = CAGradientLayer()

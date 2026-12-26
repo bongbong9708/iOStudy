@@ -22,7 +22,7 @@ flowchart LR
 |---|---|---|---|
 | **제약 조건** | 제약 조건을 갱신한다 | `setNeedsUpdateConstraints()` | `updateConstraintsIfNeeded()` |
 | **레이아웃** | 서브뷰의 위치와 크기를 정한다 | `setNeedsLayout()` | `layoutIfNeeded()` |
-| **그리기** | 뷰의 내용을 그린다 | `setNeedsDisplay()` | 없음 |
+| **그리기** | 뷰의 내용을 그린다 | `setNeedsDisplay()` | `layer.displayIfNeeded()` (쓸 일은 거의 없다) |
 
 ⚠️ `updateConstraints`, `layoutSubviews`, `draw`는 **시스템이 부르는 메서드다. 직접 호출하지 않는다.**
 
@@ -71,7 +71,7 @@ flowchart LR
 
 - **메인 스레드를 오래 막으면 화면이 멈춘다.** 내 코드가 끝나야 업데이트 주기로 넘어간다.
 - **로딩 표시를 켜고 바로 무거운 일을 하면 표시가 안 보인다.** 그려질 기회가 없었기 때문이다.
-- **60Hz는 약 16.7ms, 120Hz는 약 8.3ms** 안에 끝내야 한다. 넘기면 프레임이 밀려 버벅인다(hitch).
+- **한 프레임은 60Hz에서 약 16.7ms, 120Hz에서 약 8.3ms**다. 늦으면 프레임이 밀려 버벅인다(hitch).
 
 ```swift
 // ❌ 인디케이터가 보이지 않는다
@@ -87,6 +87,27 @@ Task {
     show(stats)
 }
 ```
+
+### 내 앱이 끝내도 화면이 버벅일 수 있다
+
+앱은 레이어 정보를 **커밋**할 뿐이고, 실제로 합성하는 건 **렌더 서버**라는 다른 프로세스다. 그래서 hitch도 두 가지다.
+
+| | 커밋 hitch | 렌더 hitch |
+|---|---|---|
+| 늦은 곳 | **내 앱** (메인 스레드) | **렌더 서버** |
+| 흔한 원인 | 무거운 레이아웃, `draw`, 셀 안에서 이미지 디코딩 | 그림자, 마스크, 블러가 겹친 복잡한 레이어 |
+| 해결 | 일을 줄이거나 메인 스레드 밖으로 | `shadowPath` 지정, 레이어 단순화 |
+
+그림자는 `shadowPath`가 없으면 렌더 서버가 레이어 모양을 보고 직접 계산해야 한다(오프스크린 렌더링).
+
+```swift
+override func layoutSubviews() {
+    super.layoutSubviews()
+    layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 12).cgPath
+}
+```
+
+어느 쪽인지는 추측하지 말고 Instruments의 **Animation Hitches**로 확인한다.
 
 <br>
 
@@ -233,5 +254,7 @@ final class RunStatusView: UIView {
   → 앞의 것은 서브뷰의 위치와 크기를 다시 계산하고, 뒤의 것은 뷰의 내용을 `draw`로 다시 그립니다.
 - **RunLoop란 무엇인가요?**
   → 스레드가 이벤트를 기다리고 처리하는 반복 구조입니다. 메인 런루프는 이벤트를 처리한 뒤 밀린 레이아웃과 그리기를 한 번에 반영합니다. 그래서 메인 스레드를 막으면 터치도 화면 갱신도 멈춥니다.
+- **스크롤이 버벅이면 어떻게 접근하나요?**
+  → Instruments로 커밋 hitch인지 렌더 hitch인지 먼저 구분합니다. 커밋이 늦으면 메인 스레드의 레이아웃이나 이미지 디코딩을 줄이고, 렌더가 늦으면 그림자나 마스크 같은 레이어 효과를 단순하게 만듭니다.
 - **제약 조건, 레이아웃, 그리기는 어떤 순서로 처리되나요?**
   → 제약 조건으로 규칙을 정하고, 레이아웃으로 위치와 크기를 계산하고, 마지막에 내용을 그립니다.
